@@ -154,6 +154,29 @@ class EngineTests(unittest.TestCase):
         self.assertEqual([row["sha"] for row in working["commits"]], [head])
         self.assertEqual(bare["commits"], working["commits"])
 
+    def test_explicit_unrelated_histories_compare_trees_without_history(self):
+        self.write("shared", "base\n")
+        self.write("base-only", "base only\n")
+        base = self.commit("base root")
+        self.git("checkout", "-q", "--orphan", "other")
+        self.git("rm", "-rf", ".")
+        self.write("shared", "head\n")
+        self.write("head-only", "head only\n")
+        head = self.commit("head root")
+
+        result = analyze(self.repo, base=base, head=head)
+
+        self.assertEqual(result["base"]["sha"], base)
+        self.assertEqual(result["head"]["sha"], head)
+        self.assertTrue(any("No merge base" in note for note in result["warnings"]))
+        self.assertEqual(result["commits"], [])
+        self.assertEqual(result["summary"]["history_only"], 0)
+        rows = {row["path"]: row for row in result["files"]}
+        self.assertEqual(set(rows), {"shared", "base-only", "head-only"})
+        self.assertEqual(rows["base-only"]["status"], "deleted")
+        self.assertEqual(rows["head-only"]["status"], "added")
+        self.assertEqual((rows["shared"]["added"], rows["shared"]["deleted"]), (1, 1))
+
     def test_first_parent_merge_event(self):
         base = self.commit("base")
         self.git("checkout", "-q", "-b", "side")
